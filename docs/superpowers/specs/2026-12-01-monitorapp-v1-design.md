@@ -75,7 +75,7 @@ Retención: chequeos crudos 90 días (limpieza diaria); resúmenes diarios indef
 
 ### Hosting en Windows Server 2022
 - La app corre como **Windows Service** (`UseWindowsService`) con Kestrel. Se evita IIS como host porque el reciclado/idle del app pool detiene el `BackgroundService`.
-- HTTPS: Kestrel con certificado (p.ej. win-acme) o IIS solo como proxy inverso si ya se usa IIS en el servidor.
+- HTTPS: el VPS ya usa IIS y hay subdominio disponible. Kestrel escucha solo en `http://localhost:<puerto>`; un sitio IIS para el subdominio hace de **proxy inverso** (URL Rewrite + ARR) con el certificado TLS del subdominio. La app usa `ForwardedHeaders`.
 - PostgreSQL ya instalado en el VPS: se crea una base y un usuario dedicados para MonitorApp.
 - Migraciones EF Core aplicadas al arrancar (una sola instancia).
 - Secretos (cadena de conexión, token Telegram, admin inicial) en `appsettings.Production.json` en el servidor, fuera del repo; el despliegue no lo sobrescribe.
