@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using MonitorApp.Core.Alerts;
 using MonitorApp.Core.Monitoring;
+using MonitorApp.Infrastructure.Alerts;
 using MonitorApp.Infrastructure.Checking;
 using MonitorApp.Infrastructure.Data;
 
@@ -26,6 +29,13 @@ public static class DependencyInjection
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             });
         services.AddSingleton<ISiteChecker, HttpSiteChecker>();
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.Configure<MonitoringOptions>(config.GetSection(MonitoringOptions.Section));
+        services.Configure<TelegramOptions>(config.GetSection(TelegramOptions.Section));
+        services.AddHttpClient<INotifier, TelegramNotifier>(c => c.Timeout = TimeSpan.FromSeconds(15));
+        services.AddSingleton<AlertDispatcher>();
+        services.AddHostedService(sp => sp.GetRequiredService<AlertDispatcher>());
         return services;
     }
 }
