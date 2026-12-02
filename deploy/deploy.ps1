@@ -61,22 +61,24 @@ if (Test-Path $AppDir) {
     Move-Item $AppDir $backupDir
 }
 
-Write-Step "Extrayendo $ZipPath"
-New-Item -ItemType Directory -Force $AppDir | Out-Null
-Expand-Archive -Path $ZipPath -DestinationPath $AppDir -Force
-if (Test-Path $backupDir) { Copy-Preserved $backupDir $AppDir }
+try {
+    Write-Step "Extrayendo $ZipPath"
+    New-Item -ItemType Directory -Force $AppDir | Out-Null
+    Expand-Archive -Path $ZipPath -DestinationPath $AppDir -Force
+    if (Test-Path $backupDir) { Copy-Preserved $backupDir $AppDir }
 
-Start-App
-if (Wait-Healthy) {
+    Start-App
+    if (-not (Wait-Healthy)) { throw "la nueva version no respondio en $HealthTimeoutSeconds s" }
     Write-Step "OK: $HealthUrl responde 200"
     exit 0
 }
-
-Write-Step "ERROR: la nueva version no respondio en $HealthTimeoutSeconds s. Restaurando respaldo."
-Stop-App
-if (Test-Path $backupDir) {
-    Remove-Item $AppDir -Recurse -Force
-    Move-Item $backupDir $AppDir
-    Start-App
+catch {
+    Write-Step "ERROR: $($_.Exception.Message). Restaurando respaldo."
+    try { Stop-App } catch { Write-Step "No se pudo detener el servicio: $($_.Exception.Message)" }
+    if (Test-Path $backupDir) {
+        if (Test-Path $AppDir) { Remove-Item $AppDir -Recurse -Force }
+        Move-Item $backupDir $AppDir
+        Start-App
+    }
+    exit 1
 }
-exit 1

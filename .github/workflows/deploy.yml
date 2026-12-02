@@ -93,7 +93,8 @@ jobs:
 
       - name: Copiar paquete
         run: |
-          ssh vps "powershell -NoProfile -Command New-Item -ItemType Directory -Force '$DEPLOY_DIR' | Out-Null"
+          # El shell por defecto de OpenSSH en Windows es cmd.exe: nada de pipes de PowerShell aquí
+          ssh vps "if not exist C:\apps\MonitorApp-deploy mkdir C:\apps\MonitorApp-deploy"
           scp monitorapp.zip deploy/deploy.ps1 "vps:$DEPLOY_DIR/"
 
       - name: Desplegar

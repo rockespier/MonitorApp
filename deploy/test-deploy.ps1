@@ -15,11 +15,13 @@ function New-TestZip([string]$version) {
     return $zip
 }
 
-function Invoke-Deploy([string]$zip, [string]$appDir, [bool]$healthy) {
+function Invoke-Deploy([string]$zip, [string]$appDir, [bool]$healthy, [string]$failStartForVersion = '') {
     $stubs = @"
 function global:Get-Service { param([string]`$Name) [pscustomobject]@{ Name = `$Name; Status = 'Running' } }
 function global:Stop-Service { param([string]`$Name, [switch]`$Force) }
-function global:Start-Service { param([string]`$Name) }
+function global:Start-Service { param([string]`$Name)
+  `$v = Get-Content (Join-Path '$appDir' 'version.txt') -ErrorAction SilentlyContinue
+  if ('$failStartForVersion' -and `$v -eq '$failStartForVersion') { throw 'El servicio no pudo iniciarse' } }
 function global:Invoke-WebRequest { param(`$Uri, [switch]`$UseBasicParsing, `$TimeoutSec)
   if (`$$($healthy.ToString().ToLower())) { [pscustomobject]@{ StatusCode = 200 } } else { throw 'down' } }
 "@
@@ -53,6 +55,19 @@ try {
     Assert ($code -eq 1) 'health fallido sale con 1'
     Assert ((Get-Content (Join-Path $appDir 'version.txt')) -eq 'v2') 'restaura la versión anterior'
     Assert ((Get-Content (Join-Path $appDir 'appsettings.Production.json')) -eq '{"secret":1}') 'appsettings intacto tras rollback'
+
+    # Caso 3: la nueva version no logra iniciar el servicio (p. ej. migracion rota) -> rollback
+    $code = Invoke-Deploy (New-TestZip 'v4') $appDir $true 'v4'
+    Assert ($code -eq 1) 'servicio que no inicia sale con 1'
+    Assert ((Get-Content (Join-Path $appDir 'version.txt')) -eq 'v2') 'restaura tras fallo de inicio'
+
+    # Caso 4: zip corrupto -> rollback
+    $bad = Join-Path $root 'corrupto.zip'
+    Set-Content $bad 'esto no es un zip'
+    $code = Invoke-Deploy $bad $appDir $true
+    Assert ($code -eq 1) 'zip corrupto sale con 1'
+    Assert ((Get-Content (Join-Path $appDir 'version.txt')) -eq 'v2') 'restaura tras zip corrupto'
+    Assert (Test-Path (Join-Path $appDir 'appsettings.Production.json')) 'appsettings presente tras zip corrupto'
 }
 finally {
     Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
