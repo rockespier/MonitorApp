@@ -56,53 +56,49 @@ public static class MonitorEndpoints
 
         g.MapPut("/{id:guid}", async (Guid id, MonitorRequest req, AppDbContext db, TimeProvider time) =>
         {
-            var m = await db.Monitors.FindAsync(id);
-            if (m is null) return Results.NotFound();
+            if (!await db.Monitors.AnyAsync(m => m.Id == id)) return Results.NotFound();
             if (await ValidateAsync(req, db) is { } invalid) return invalid;
-            var url = req.Url.Trim();
-            if (url != m.Url)
+            return await MutateAsync(db, id, m =>
             {
-                m.ConsecutiveFailures = 0;
-                if (m.Status != MonitorStatus.Paused) m.NextCheckAt = time.GetUtcNow();
-            }
-            (m.ClientId, m.Name, m.Url, m.IntervalMinutes, m.TimeoutSeconds) =
-                (req.ClientId, req.Name.Trim(), url, req.IntervalMinutes, req.TimeoutSeconds);
-            await db.SaveChangesAsync();
-            return Results.Ok(new { id = m.Id });
+                var url = req.Url.Trim();
+                if (url != m.Url)
+                {
+                    m.ConsecutiveFailures = 0;
+                    m.FailingSince = null;
+                    if (m.Status != MonitorStatus.Paused) m.NextCheckAt = time.GetUtcNow();
+                }
+                (m.ClientId, m.Name, m.Url, m.IntervalMinutes, m.TimeoutSeconds) =
+                    (req.ClientId, req.Name.Trim(), url, req.IntervalMinutes, req.TimeoutSeconds);
+                return Task.CompletedTask;
+            });
         });
 
         g.MapDelete("/{id:guid}", async (Guid id, AppDbContext db) =>
         {
-            var m = await db.Monitors.FindAsync(id);
-            if (m is null) return Results.NotFound();
-            db.Monitors.Remove(m);
-            await db.SaveChangesAsync();
-            return Results.NoContent();
+            var deleted = await db.Monitors.Where(m => m.Id == id).ExecuteDeleteAsync();
+            return deleted == 0 ? Results.NotFound() : Results.NoContent();
         });
 
-        g.MapPost("/{id:guid}/pause", async (Guid id, AppDbContext db, TimeProvider time) =>
-        {
-            var m = await db.Monitors.FindAsync(id);
-            if (m is null) return Results.NotFound();
-            var now = time.GetUtcNow();
-            foreach (var i in await db.Incidents.Where(i => i.MonitorId == id && i.EndedAt == null).ToListAsync())
-                i.EndedAt = now; // se cierra sin alerta de recuperación
-            m.Status = MonitorStatus.Paused;
-            m.ConsecutiveFailures = 0;
-            await db.SaveChangesAsync();
-            return Results.Ok(new { id });
-        });
+        g.MapPost("/{id:guid}/pause", (Guid id, AppDbContext db, TimeProvider time) =>
+            MutateAsync(db, id, async m =>
+            {
+                var now = time.GetUtcNow();
+                foreach (var i in await db.Incidents.Where(i => i.MonitorId == id && i.EndedAt == null).ToListAsync())
+                    i.EndedAt = now; // se cierra sin alerta de recuperación
+                m.Status = MonitorStatus.Paused;
+                m.ConsecutiveFailures = 0;
+                m.FailingSince = null;
+            }));
 
-        g.MapPost("/{id:guid}/resume", async (Guid id, AppDbContext db, TimeProvider time) =>
-        {
-            var m = await db.Monitors.FindAsync(id);
-            if (m is null) return Results.NotFound();
-            m.Status = MonitorStatus.Pending;
-            m.ConsecutiveFailures = 0;
-            m.NextCheckAt = time.GetUtcNow();
-            await db.SaveChangesAsync();
-            return Results.Ok(new { id });
-        });
+        g.MapPost("/{id:guid}/resume", (Guid id, AppDbContext db, TimeProvider time) =>
+            MutateAsync(db, id, m =>
+            {
+                m.Status = MonitorStatus.Pending;
+                m.ConsecutiveFailures = 0;
+                m.FailingSince = null;
+                m.NextCheckAt = time.GetUtcNow();
+                return Task.CompletedTask;
+            }));
 
         g.MapGet("/{id:guid}/response-times", async (Guid id, int? hours, AppDbContext db, TimeProvider time) =>
         {
@@ -123,6 +119,26 @@ public static class MonitorEndpoints
             return Results.Ok(list.Select(i => new IncidentDto(i.Id, i.StartedAt, i.EndedAt,
                 i.Duration is { } d ? (int)d.TotalSeconds : null, i.Cause)));
         });
+    }
+
+    /// Aplica un cambio al monitor; si choca con un chequeo que guardó en paralelo (xmin), recarga y reintenta.
+    private static async Task<IResult> MutateAsync(AppDbContext db, Guid id, Func<SiteMonitor, Task> apply)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var m = await db.Monitors.SingleOrDefaultAsync(x => x.Id == id);
+            if (m is null) return Results.NotFound();
+            await apply(m);
+            try
+            {
+                await db.SaveChangesAsync();
+                return Results.Ok(new { id });
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < 5)
+            {
+                db.ChangeTracker.Clear();
+            }
+        }
     }
 
     private record IncidentSpan(Guid MonitorId, DateTimeOffset StartedAt, DateTimeOffset? EndedAt);

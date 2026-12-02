@@ -8,6 +8,7 @@ using MonitorApp.Infrastructure.Data;
 namespace MonitorApp.Infrastructure.Checking;
 
 /// Ejecuta un chequeo de un monitor y aplica sus consecuencias: historial, estado, incidentes y alertas.
+/// Si el monitor cambió (pausa, edición, borrado) mientras el chequeo estaba en vuelo, el resultado se descarta.
 public class CheckProcessor(AppDbContext db, ISiteChecker checker, AlertDispatcher alerts, TimeProvider time)
 {
     public async Task ProcessAsync(Guid monitorId, CancellationToken ct)
@@ -30,6 +31,7 @@ public class CheckProcessor(AppDbContext db, ISiteChecker checker, AlertDispatch
         monitor.ConsecutiveFailures = eval.ConsecutiveFailures;
         monitor.LastCheckedAt = now;
         monitor.NextCheckAt = now + eval.NextCheckIn;
+        monitor.FailingSince = result.Success ? null : monitor.FailingSince ?? now;
 
         AlertMessage? alert = null;
         switch (eval.Transition)
@@ -37,7 +39,7 @@ public class CheckProcessor(AppDbContext db, ISiteChecker checker, AlertDispatch
             case StatusTransition.WentDown:
             {
                 var cause = result.Error ?? "desconocida";
-                var startedAt = await FirstFailureOfStreakAsync(monitor.Id, ct) ?? now;
+                var startedAt = monitor.FailingSince ?? now;
                 db.Incidents.Add(new Incident { MonitorId = monitor.Id, StartedAt = startedAt, Cause = cause });
                 alert = new(StatusTransition.WentDown, monitor.Client.Name, monitor.Name, monitor.Url, cause, startedAt, null);
                 break;
@@ -53,17 +55,22 @@ public class CheckProcessor(AppDbContext db, ISiteChecker checker, AlertDispatch
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            // el monitor fue pausado, editado o borrado durante el chequeo: el resultado ya no aplica
+            if (ex is DbUpdateConcurrencyException || !await MonitorExistsAsync(monitorId, ct)) return;
+            throw;
+        }
         if (alert is not null) alerts.Enqueue(alert);
     }
 
-    /// Fecha del primer fallo desde el último éxito (sin contar el chequeo actual, aún no guardado).
-    private async Task<DateTimeOffset?> FirstFailureOfStreakAsync(Guid monitorId, CancellationToken ct)
+    private async Task<bool> MonitorExistsAsync(Guid id, CancellationToken ct)
     {
-        var lastSuccess = await db.Checks.Where(c => c.MonitorId == monitorId && c.Success)
-            .MaxAsync(c => (DateTimeOffset?)c.CheckedAt, ct);
-        return await db.Checks
-            .Where(c => c.MonitorId == monitorId && !c.Success && (lastSuccess == null || c.CheckedAt > lastSuccess))
-            .MinAsync(c => (DateTimeOffset?)c.CheckedAt, ct);
+        db.ChangeTracker.Clear();
+        return await db.Monitors.AnyAsync(m => m.Id == id, ct);
     }
 }

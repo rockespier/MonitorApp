@@ -31,14 +31,33 @@ public class AlertDispatcherTests
     private static AlertMessage Msg(string monitor) =>
         new(StatusTransition.WentDown, "Acme", monitor, "https://a.test", "HTTP 500", DateTimeOffset.UnixEpoch, null);
 
-    /// Registra cada delay pedido y solo avanza el reloj exactamente ese delay (sin carreras).
+    /// Registra cada delay pedido (al crear el timer o vía Change) y solo avanza el reloj exactamente ese delay.
     private sealed class StepTimeProvider() : FakeTimeProvider(DateTimeOffset.UnixEpoch)
     {
         public List<TimeSpan> Requested { get; } = [];
+
+        private void Record(TimeSpan dueTime)
+        {
+            if (dueTime != Timeout.InfiniteTimeSpan) lock (Requested) Requested.Add(dueTime);
+        }
+
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            lock (Requested) Requested.Add(dueTime);
-            return base.CreateTimer(callback, state, dueTime, period);
+            var timer = new RecordingTimer(base.CreateTimer(callback, state, dueTime, period), this);
+            Record(dueTime); // después de programarlo, para no adelantar el reloj antes de tiempo
+            return timer;
+        }
+
+        private sealed class RecordingTimer(ITimer inner, StepTimeProvider owner) : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period)
+            {
+                var changed = inner.Change(dueTime, period);
+                owner.Record(dueTime);
+                return changed;
+            }
+            public void Dispose() => inner.Dispose();
+            public ValueTask DisposeAsync() => inner.DisposeAsync();
         }
     }
 

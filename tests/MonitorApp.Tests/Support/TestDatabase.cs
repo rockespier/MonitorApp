@@ -19,7 +19,7 @@ public sealed class TestDatabase : IAsyncLifetime
                      ?? (OperatingSystem.IsWindows() ? Environment.GetEnvironmentVariable(EnvVar, EnvironmentVariableTarget.User) : null)
                      ?? throw new InvalidOperationException(
                          $"Falta la variable de entorno {EnvVar} (cadena de conexión a un Postgres con permiso CREATEDB).");
-        _adminConnectionString = baseCs;
+        _adminConnectionString = new NpgsqlConnectionStringBuilder(baseCs) { Pooling = false }.ConnectionString;
         ConnectionString = new NpgsqlConnectionStringBuilder(baseCs) { Database = _dbName, Pooling = false }.ConnectionString;
     }
 
@@ -34,7 +34,6 @@ public sealed class TestDatabase : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
-        NpgsqlConnection.ClearAllPools();
         await using var conn = new NpgsqlConnection(_adminConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_dbName}\" WITH (FORCE)", conn);

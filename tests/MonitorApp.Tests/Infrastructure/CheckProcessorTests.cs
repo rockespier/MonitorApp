@@ -140,6 +140,67 @@ public class CheckProcessorTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Pause_during_in_flight_check_is_not_overwritten_and_no_false_recovery()
+    {
+        await Process(() => _checker.Fail());
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await Process(() => _checker.Fail()); // Down + incidente abierto
+        _alerts.Sent.Clear();
+
+        // Mientras el chequeo está en vuelo, el usuario pausa (cierra incidente y marca Paused)
+        _checker.DuringCheck = async () =>
+        {
+            await using var api = _db.CreateContext();
+            var m = await api.Monitors.SingleAsync();
+            m.Status = MonitorStatus.Paused;
+            m.ConsecutiveFailures = 0;
+            foreach (var i in await api.Incidents.Where(i => i.EndedAt == null).ToListAsync()) i.EndedAt = _time.GetUtcNow();
+            await api.SaveChangesAsync();
+        };
+        _time.Advance(TimeSpan.FromMinutes(5));
+        await Process(() => _checker.Ok()); // el sitio volvió justo durante la pausa
+        _checker.DuringCheck = null;
+
+        Assert.Equal(MonitorStatus.Paused, (await Monitor()).Status);
+        Assert.All(await Incidents(), i => Assert.NotNull(i.EndedAt));
+        Assert.Empty(_alerts.Sent);
+    }
+
+    [Fact]
+    public async Task Delete_during_in_flight_check_is_ignored()
+    {
+        _checker.DuringCheck = async () =>
+        {
+            await using var api = _db.CreateContext();
+            api.Monitors.Remove(await api.Monitors.SingleAsync());
+            await api.SaveChangesAsync();
+        };
+        await Process(() => _checker.Fail());
+
+        await using var ctx = _db.CreateContext();
+        Assert.Empty(await ctx.Monitors.ToListAsync());
+        Assert.Empty(_alerts.Sent);
+    }
+
+    [Fact]
+    public async Task Incident_start_ignores_failures_before_pause_or_url_change()
+    {
+        // Fallos viejos (p. ej. antes de una pausa) sin éxito posterior; FailingSince ya fue limpiado
+        await using (var ctx = _db.CreateContext())
+        {
+            ctx.Checks.Add(new Check { MonitorId = _monitorId, CheckedAt = _time.GetUtcNow().AddDays(-4), Success = false, ResponseTimeMs = 1, Error = "viejo" });
+            await ctx.SaveChangesAsync();
+        }
+        var firstNewFailure = _time.GetUtcNow();
+        await Process(() => _checker.Fail());
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await Process(() => _checker.Fail());
+
+        Assert.Equal(firstNewFailure, Assert.Single(await Incidents()).StartedAt);
+        Assert.Equal(firstNewFailure, Assert.Single(_alerts.Sent).At);
+    }
+
+    [Fact]
     public async Task Paused_monitor_is_ignored()
     {
         await using (var ctx = _db.CreateContext())

@@ -87,6 +87,34 @@ public class MonitorEndpointsTests : IClassFixture<ApiFactory>
         Assert.Equal(alertsBefore, _f.Alerts.Sent.Count);
     }
 
+    [Theory]
+    [InlineData("pause")]
+    [InlineData("resume")]
+    [InlineData("edit-url")]
+    public async Task Pause_resume_and_url_change_reset_failing_streak(string action)
+    {
+        var (http, clientId) = await Setup();
+        var now = DateTimeOffset.UtcNow;
+        var id = await SeedDownMonitorWithIncident(clientId, now.AddDays(-1), now.AddMinutes(-30), null);
+        await using (var seed = _f.Db.CreateContext())
+        {
+            (await seed.Monitors.SingleAsync(m => m.Id == id)).FailingSince = now.AddMinutes(-30);
+            await seed.SaveChangesAsync();
+        }
+
+        var res = action switch
+        {
+            "edit-url" => await http.PutAsJsonAsync($"/api/monitors/{id}", Body(clientId, "https://otra.test")),
+            _ => await http.PostAsync($"/api/monitors/{id}/{action}", null),
+        };
+        res.EnsureSuccessStatusCode();
+
+        await using var ctx = _f.Db.CreateContext();
+        var m = await ctx.Monitors.SingleAsync(x => x.Id == id);
+        Assert.Null(m.FailingSince);
+        Assert.Equal(0, m.ConsecutiveFailures);
+    }
+
     [Fact]
     public async Task Resume_sets_pending_and_due_now()
     {

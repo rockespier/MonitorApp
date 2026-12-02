@@ -11,6 +11,8 @@ public class SiteMonitor
     public int TimeoutSeconds { get; set; } = 30;
     public MonitorStatus Status { get; set; } = MonitorStatus.Pending;
     public int ConsecutiveFailures { get; set; }
+    /// Primer fallo de la racha actual; se limpia con un éxito, al pausar/reanudar o al cambiar la URL.
+    public DateTimeOffset? FailingSince { get; set; }
     public DateTimeOffset? LastCheckedAt { get; set; }
     public DateTimeOffset NextCheckAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
