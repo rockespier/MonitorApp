@@ -2,7 +2,8 @@ import { Component, DestroyRef, computed, effect, inject, input, signal } from '
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { forkJoin, switchMap, timer } from 'rxjs';
+import { forkJoin } from 'rxjs';
+import { poll } from '../../core/poll';
 import { ChartConfiguration } from 'chart.js';
 import { BaseChartDirective, provideCharts, withDefaultRegisterables } from 'ng2-charts';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -79,23 +80,21 @@ export class MonitorDetailPage {
     effect(onCleanup => {
       const id = this.id();
       const hours = this.hours();
-      const sub = timer(0, 30_000)
-        .pipe(
-          switchMap(() => forkJoin({
-            monitor: this.api.monitor(id),
-            incidents: this.api.incidents(id),
-            points: this.api.responseTimes(id, hours),
-          })),
-          takeUntilDestroyed(this.destroyRef),
-        )
-        .subscribe({
-          next: r => {
-            this.monitor.set(r.monitor);
-            this.incidents.set(r.incidents);
-            this.points.set(r.points);
-            this.error.set(null);
-          },
-          error: err => this.error.set(err.status === 404 ? 'El monitor no existe' : apiError(err)),
+      const sub = poll(
+        () => forkJoin({
+          monitor: this.api.monitor(id),
+          incidents: this.api.incidents(id),
+          points: this.api.responseTimes(id, hours),
+        }),
+        30_000,
+        err => this.error.set((err as { status?: number }).status === 404 ? 'El monitor no existe' : apiError(err)),
+      )
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe(r => {
+          this.monitor.set(r.monitor);
+          this.incidents.set(r.incidents);
+          this.points.set(r.points);
+          this.error.set(null);
         });
       onCleanup(() => sub.unsubscribe());
     });

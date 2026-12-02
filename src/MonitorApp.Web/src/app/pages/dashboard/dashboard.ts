@@ -2,7 +2,7 @@ import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
-import { Observable, switchMap, timer } from 'rxjs';
+import { Observable } from 'rxjs';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
@@ -11,6 +11,7 @@ import { ApiService, apiError } from '../../core/api.service';
 import { MonitorSummary } from '../../core/models';
 import { STATUS_LABEL, formatUptime, statusColor } from '../../core/status';
 import { MonitorFormDialog } from '../../shared/monitor-form-dialog';
+import { poll } from '../../core/poll';
 
 interface ClientGroup {
   clientName: string;
@@ -50,15 +51,12 @@ export class DashboardPage {
   protected readonly formatUptime = formatUptime;
 
   constructor() {
-    // Refresco automático cada 30 s
-    timer(0, 30_000)
-      .pipe(switchMap(() => this.api.monitors()), takeUntilDestroyed(inject(DestroyRef)))
-      .subscribe({
-        next: list => {
-          this.monitors.set(list);
-          this.loadError.set(null);
-        },
-        error: err => this.loadError.set(apiError(err)),
+    // Refresco automático cada 30 s; un error no detiene el sondeo
+    poll(() => this.api.monitors(), 30_000, err => this.loadError.set(apiError(err)))
+      .pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe(list => {
+        this.monitors.set(list);
+        this.loadError.set(null);
       });
   }
 
