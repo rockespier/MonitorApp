@@ -1,0 +1,55 @@
+<div class="page-header">
+  <h1>Clientes</h1>
+  @if (editingId() === null) {
+    <button mat-flat-button (click)="startNew()">Nuevo cliente</button>
+  }
+</div>
+
+@if (editingId() !== null) {
+  <form class="card editor" [formGroup]="form" (ngSubmit)="save()">
+    <h2>{{ editingId() ? 'Editar cliente' : 'Nuevo cliente' }}</h2>
+    <div class="fields">
+      <mat-form-field>
+        <mat-label>Nombre</mat-label>
+        <input matInput formControlName="name" />
+      </mat-form-field>
+      <mat-form-field>
+        <mat-label>Contacto</mat-label>
+        <input matInput formControlName="contact" placeholder="Email o teléfono" />
+      </mat-form-field>
+    </div>
+    <mat-form-field class="full-width">
+      <mat-label>Notas</mat-label>
+      <textarea matInput formControlName="notes" rows="2"></textarea>
+    </mat-form-field>
+    @if (error()) {
+      <p class="error-text" role="alert">{{ error() }}</p>
+    }
+    <div class="actions">
+      <button mat-button type="button" (click)="cancel()">Cancelar</button>
+      <button mat-flat-button type="submit" [disabled]="form.invalid">Guardar</button>
+    </div>
+  </form>
+}
+
+@if (clients() === null) {
+  <p class="muted">Cargando…</p>
+} @else if (!clients()!.length) {
+  <p class="muted">Aún no hay clientes. Crea el primero para poder agregar sus sitios.</p>
+} @else {
+  <div class="card list">
+    @for (c of clients(); track c.id) {
+      <div class="item">
+        <div class="info">
+          <strong>{{ c.name }}</strong>
+          <span class="muted">{{ c.contact || 'Sin contacto' }} · {{ c.monitorCount }} {{ c.monitorCount === 1 ? 'monitor' : 'monitores' }}</span>
+          @if (c.notes) {
+            <span class="muted notes">{{ c.notes }}</span>
+          }
+        </div>
+        <button mat-button (click)="startEdit(c)">Editar</button>
+        <button mat-button (click)="remove(c)">Eliminar</button>
+      </div>
+    }
+  </div>
+}

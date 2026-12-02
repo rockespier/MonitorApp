@@ -1,0 +1,94 @@
+.counters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.counter {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  border: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface);
+
+  .value { font: var(--mat-sys-headline-medium); font-variant-numeric: tabular-nums; }
+  .label { color: var(--mat-sys-on-surface-variant); }
+  &.up .value { color: var(--status-up); }
+  &.paused .value { color: var(--status-paused); }
+  &.down.alert {
+    border-color: var(--status-down);
+    background: color-mix(in srgb, var(--status-down) 8%, var(--mat-sys-surface));
+    .value { color: var(--status-down); }
+  }
+}
+
+.group {
+  margin-bottom: 24px;
+
+  h2 {
+    font: var(--mat-sys-title-medium);
+    margin: 0 0 8px;
+  }
+}
+
+.table {
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 12px;
+  background: var(--mat-sys-surface);
+  overflow: hidden;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) 110px 110px 160px 56px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  cursor: pointer;
+
+  &:hover:not(.head) { background: var(--mat-sys-surface-container-low); }
+  &.head {
+    border-top: none;
+    cursor: default;
+    font: var(--mat-sys-label-medium);
+    color: var(--mat-sys-on-surface-variant);
+  }
+  &.is-down { background: color-mix(in srgb, var(--status-down) 6%, var(--mat-sys-surface)); }
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.site {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+
+  > span:last-child { min-width: 0; }
+  .url {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font: var(--mat-sys-body-small);
+  }
+}
+
+.empty {
+  padding: 40px;
+  text-align: center;
+  border: 1px dashed var(--mat-sys-outline-variant);
+  border-radius: 12px;
+}
+
+@media (max-width: 720px) {
+  .row { grid-template-columns: minmax(0, 1fr) 80px 56px; }
+  .row > :nth-child(3), .row > :nth-child(4) { display: none; }
+}

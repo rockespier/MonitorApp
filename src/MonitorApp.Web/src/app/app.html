@@ -1,0 +1,15 @@
+@if (auth.user(); as user) {
+  <mat-toolbar class="topbar">
+    <a routerLink="/" class="brand"><span class="status-dot up"></span>MonitorApp</a>
+    <nav>
+      <a mat-button routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Monitores</a>
+      <a mat-button routerLink="/clients" routerLinkActive="active">Clientes</a>
+    </nav>
+    <span class="spacer"></span>
+    <span class="user">{{ user.email }}</span>
+    <button mat-button (click)="logout()">Salir</button>
+  </mat-toolbar>
+}
+<main>
+  <router-outlet />
+</main>
