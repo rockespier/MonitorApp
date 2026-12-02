@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddHostedService(sp => sp.GetRequiredService<AlertDispatcher>());
 
         services.AddScoped<CheckProcessor>();
+        services.AddScoped<DailyMaintenance>();
         return services;
     }
 
@@ -45,6 +46,7 @@ public static class DependencyInjection
     public static IServiceCollection AddMonitoringWorkers(this IServiceCollection services)
     {
         services.AddHostedService<CheckScheduler>();
+        services.AddHostedService<DailyMaintenanceService>();
         return services;
     }
 }
