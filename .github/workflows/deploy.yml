@@ -82,7 +82,8 @@ jobs:
           USER: ${{ secrets.DEPLOY_USER }}
           PORT: ${{ secrets.DEPLOY_PORT || '22' }}
         run: |
-          install -m 600 /dev/null key && printf '%s\n' "$SSH_KEY" > key
+          # tr quita CRLF si la llave se pegó desde Windows
+          install -m 600 /dev/null key && printf '%s\n' "$SSH_KEY" | tr -d '\r' > key
           SSH_OPTS="-i key -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
           # El shell por defecto de OpenSSH en Windows es cmd.exe: se invoca PowerShell explícitamente
           ssh $SSH_OPTS -p "$PORT" "$USER@$HOST" \
