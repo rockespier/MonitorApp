@@ -37,6 +37,14 @@ public sealed class TestDatabase : IAsyncLifetime
         await using var conn = new NpgsqlConnection(_adminConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand($"DROP DATABASE IF EXISTS \"{_dbName}\" WITH (FORCE)", conn);
-        await cmd.ExecuteNonQueryAsync();
+        // FORCE no puede terminar un worker de autovacuum (42501) si el rol no es superusuario: reintentar
+        for (var attempt = 1; ; attempt++)
+        {
+            try { await cmd.ExecuteNonQueryAsync(); return; }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege && attempt < 10)
+            {
+                await Task.Delay(500);
+            }
+        }
     }
 }
