@@ -36,6 +36,15 @@ public static class DependencyInjection
         services.AddHttpClient<INotifier, TelegramNotifier>(c => c.Timeout = TimeSpan.FromSeconds(15));
         services.AddSingleton<AlertDispatcher>();
         services.AddHostedService(sp => sp.GetRequiredService<AlertDispatcher>());
+
+        services.AddScoped<CheckProcessor>();
+        return services;
+    }
+
+    /// Servicios en segundo plano (chequeos y mantenimiento). Separado para poder omitirlo en tests de API.
+    public static IServiceCollection AddMonitoringWorkers(this IServiceCollection services)
+    {
+        services.AddHostedService<CheckScheduler>();
         return services;
     }
 }
