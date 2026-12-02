@@ -70,33 +70,31 @@ jobs:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     environment: production
-    env:
-      DEPLOY_DIR: C:/apps/MonitorApp-deploy
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: monitorapp
 
-      - name: Configurar SSH
+      - name: Copiar e instalar
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          USER: ${{ secrets.DEPLOY_USER }}
+          PORT: ${{ secrets.DEPLOY_PORT || '22' }}
         run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
-          cat >> ~/.ssh/config <<EOF
-          Host vps
-            HostName ${{ secrets.DEPLOY_HOST }}
-            User ${{ secrets.DEPLOY_USER }}
-            Port ${{ secrets.DEPLOY_PORT || '22' }}
-            IdentityFile ~/.ssh/id_ed25519
-          EOF
+          install -m 600 /dev/null key && printf '%s\n' "$SSH_KEY" > key
+          SSH_OPTS="-i key -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
+          # El shell por defecto de OpenSSH en Windows es cmd.exe: se invoca PowerShell explícitamente
+          ssh $SSH_OPTS -p "$PORT" "$USER@$HOST" \
+            "powershell -NoProfile -Command \"New-Item -ItemType Directory -Force C:\\apps\\MonitorApp-deploy | Out-Null\""
+          # El SFTP de Windows OpenSSH espera rutas de unidad como /C:/...
+          scp $SSH_OPTS -P "$PORT" monitorapp.zip deploy/deploy.ps1 "$USER@$HOST:/C:/apps/MonitorApp-deploy/"
+          ssh $SSH_OPTS -p "$PORT" "$USER@$HOST" \
+            "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\apps\\MonitorApp-deploy\\deploy.ps1 -ZipPath C:\\apps\\MonitorApp-deploy\\monitorapp.zip"
 
-      - name: Copiar paquete
-        run: |
-          # El shell por defecto de OpenSSH en Windows es cmd.exe: nada de pipes de PowerShell aquí
-          ssh vps "if not exist C:\apps\MonitorApp-deploy mkdir C:\apps\MonitorApp-deploy"
-          scp monitorapp.zip deploy/deploy.ps1 "vps:$DEPLOY_DIR/"
+      - name: Borrar llave SSH
+        if: always()
+        run: rm -f key
 
-      - name: Desplegar
-        run: |
-          ssh vps "powershell -NoProfile -ExecutionPolicy Bypass -File $DEPLOY_DIR/deploy.ps1 -ZipPath $DEPLOY_DIR/monitorapp.zip"
+      - name: Smoke test
+        run: curl --fail --retry 5 --retry-delay 5 https://monitor.rtres.net/health

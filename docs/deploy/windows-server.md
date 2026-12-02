@@ -95,11 +95,10 @@ En el VPS, autorizar la llave pública (usuario administrador → archivo compar
 Add-Content C:\ProgramData\ssh\administrators_authorized_keys "<contenido de monitorapp_deploy.pub>"
 icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "Administrators:F" /grant "SYSTEM:F"
 ```
-Obtener la huella del servidor para `known_hosts` (desde tu PC):
+El workflow acepta la llave del servidor en cada conexión (`StrictHostKeyChecking=accept-new` en un runner nuevo), no usa `known_hosts`. Probar la llave desde tu PC (con el `ssh` de Git, el de Windows no soporta el KEX del servidor):
 ```powershell
-ssh-keyscan -p 22 <ip-o-host-del-vps>
+& "C:\Program Files\Git\usr\bin\ssh.exe" -i $HOME/.ssh/monitorapp_deploy <usuario>@<ip-del-vps> "ver"
 ```
-Restringir el puerto 22 en el firewall del proveedor si es posible.
 
 ## 8. Secrets en GitHub
 
@@ -111,8 +110,6 @@ Repo → *Settings → Environments → New environment* `production` → *Envir
 | `DEPLOY_USER` | usuario Windows (administrador) |
 | `DEPLOY_PORT` | `22` (opcional) |
 | `DEPLOY_SSH_KEY` | contenido de `monitorapp_deploy` (llave **privada**) |
-| `DEPLOY_KNOWN_HOSTS` | salida de `ssh-keyscan` |
-
 ## 9. Verificación
 
 1. Push a `main` → el job `deploy` debe terminar en verde.
