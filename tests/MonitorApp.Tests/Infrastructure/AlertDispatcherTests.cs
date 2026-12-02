@@ -31,19 +31,33 @@ public class AlertDispatcherTests
     private static AlertMessage Msg(string monitor) =>
         new(StatusTransition.WentDown, "Acme", monitor, "https://a.test", "HTTP 500", DateTimeOffset.UnixEpoch, null);
 
-    private static async Task RunUntil(FakeTimeProvider time, Func<bool> done)
+    /// Registra cada delay pedido y solo avanza el reloj exactamente ese delay (sin carreras).
+    private sealed class StepTimeProvider() : FakeTimeProvider(DateTimeOffset.UnixEpoch)
     {
-        for (var i = 0; i < 2000 && !done(); i++)
+        public List<TimeSpan> Requested { get; } = [];
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            lock (Requested) Requested.Add(dueTime);
+            return base.CreateTimer(callback, state, dueTime, period);
+        }
+    }
+
+    private static async Task RunUntil(StepTimeProvider time, Func<bool> done)
+    {
+        var handled = 0;
+        for (var i = 0; i < 5000 && !done(); i++)
         {
             await Task.Delay(1);
-            time.Advance(TimeSpan.FromSeconds(1));
+            TimeSpan? next = null;
+            lock (time.Requested) if (time.Requested.Count > handled) next = time.Requested[handled++];
+            if (next is { } d) time.Advance(d);
         }
     }
 
     [Fact]
     public async Task Retries_after_5s_then_30s_and_delivers()
     {
-        var time = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var time = new StepTimeProvider();
         var notifier = new FlakyNotifier(time, failuresBeforeSuccess: 2);
         var sut = new AlertDispatcher(notifier, new TestLogger<AlertDispatcher>(), time);
         await sut.StartAsync(default);
@@ -62,7 +76,7 @@ public class AlertDispatcherTests
     [Fact]
     public async Task Gives_up_after_four_attempts_logs_error_and_sends_next()
     {
-        var time = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
+        var time = new StepTimeProvider();
         var notifier = new FlakyNotifier(time, failuresBeforeSuccess: 4);
         var logger = new TestLogger<AlertDispatcher>();
         var sut = new AlertDispatcher(notifier, logger, time);
