@@ -20,6 +20,8 @@ builder.Host.UseSerilog((ctx, cfg) => cfg
     .ReadFrom.Configuration(ctx.Configuration)
     .MinimumLevel.Override("Microsoft.AspNetCore", Serilog.Events.LogEventLevel.Warning)
     .MinimumLevel.Override("Microsoft.EntityFrameworkCore", Serilog.Events.LogEventLevel.Warning)
+    // HttpClientFactory registra la URL completa en Information: incluiría el token del bot de Telegram
+    .MinimumLevel.Override("System.Net.Http.HttpClient", Serilog.Events.LogEventLevel.Warning)
     .WriteTo.Console()
     .WriteTo.File(Path.Combine(AppContext.BaseDirectory, "logs", "monitorapp-.log"),
         rollingInterval: RollingInterval.Day, retainedFileCountLimit: 30));
