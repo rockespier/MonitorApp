@@ -30,7 +30,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File deploy/test-deploy.ps1
 
 ## Arquitectura
 
-Un solo proceso ASP.NET Core (.NET 10) que corre como **Windows Service** detrás de IIS (proxy inverso HTTPS en `monitor.rtres.net`; sitio IIS en `D:\IISSites\monitor.rtres.net`, pool `monitor.rtres.net`, solo contiene `deploy/web.config`; la app vive en `C:\apps\MonitorApp`). Sirve la API, el build de Angular (`wwwroot`, con fallback SPA) y los servicios en segundo plano.
+Un solo proceso ASP.NET Core (.NET 10) que corre como **Windows Service** detrás de IIS (proxy inverso HTTPS en `monitor.rtres.net`; pool `monitor.rtres.net`). La app y el `web.config` del proxy (`deploy/web.config`, va en el paquete; `IsTransformWebConfigDisabled` evita el del SDK) comparten la carpeta del sitio `D:\IISSites\monitor.rtres.net`; `deploy.ps1` reemplaza su contenido sin mover la carpeta. Sirve la API, el build de Angular (`wwwroot`, con fallback SPA) y los servicios en segundo plano.
 
 - `MonitorApp.Core` — dominio puro sin dependencias: entidades (`SiteMonitor` — no `Monitor`, choca con `System.Threading.Monitor`), `MonitorEvaluator` (máquina de estados), `UptimeCalculator`, `AlertFormatter`, interfaces `ISiteChecker`/`INotifier`.
 - `MonitorApp.Infrastructure` — EF Core/Npgsql (`AppDbContext` = Identity + dominio), chequeo HTTP, Telegram, hosted services. `AddInfrastructure()` registra todo menos los workers; `AddMonitoringWorkers()` registra `CheckScheduler` y `DailyMaintenanceService` (se omite con `Monitoring:EnableWorkers=false`, como en los tests de API).

@@ -55,6 +55,8 @@ jobs:
       - name: Empaquetar
         run: |
           rm -f out/appsettings.Development.json
+          # La carpeta de la app es la del sitio IIS: va el web.config del proxy inverso
+          cp deploy/web.config out/web.config
           (cd out && zip -qr ../monitorapp.zip .)
 
       - uses: actions/upload-artifact@v4

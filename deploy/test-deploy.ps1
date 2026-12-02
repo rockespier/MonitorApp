@@ -10,6 +10,7 @@ function New-TestZip([string]$version) {
     New-Item -ItemType Directory -Force $src | Out-Null
     Set-Content (Join-Path $src 'version.txt') $version
     Set-Content (Join-Path $src 'appsettings.json') '{}'
+    Set-Content (Join-Path $src "$version.txt") $version # archivo propio de cada version
     $zip = Join-Path $root "pkg_$version.zip"
     Compress-Archive -Path (Join-Path $src '*') -DestinationPath $zip -Force
     return $zip
@@ -42,10 +43,16 @@ try {
     Set-Content (Join-Path $appDir 'version.txt') 'v1'
     Set-Content (Join-Path $appDir 'appsettings.Production.json') '{"secret":1}'
     Set-Content (Join-Path $appDir 'logs\old.log') 'log'
+    # Permiso explicito en la carpeta (como el del servicio): se pierde si la carpeta se mueve/recrea
+    $acl = Get-Acl $appDir
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule('Everyone', 'ReadData', 'Allow')))
+    Set-Acl $appDir $acl
+    $hasAce = { @((Get-Acl $appDir).Access | Where-Object { -not $_.IsInherited -and $_.IdentityReference -match 'Everyone' }).Count -gt 0 }
 
     # Caso 1: despliegue sano
     $code = Invoke-Deploy (New-TestZip 'v2') $appDir $true
     Assert ($code -eq 0) 'despliegue sano sale con 0'
+    Assert (& $hasAce) 'la carpeta del sitio se conserva (permisos intactos)'
     Assert ((Get-Content (Join-Path $appDir 'version.txt')) -eq 'v2') 'se instala la versión nueva'
     Assert ((Get-Content (Join-Path $appDir 'appsettings.Production.json')) -eq '{"secret":1}') 'conserva appsettings.Production.json'
     Assert (Test-Path (Join-Path $appDir 'logs\old.log')) 'conserva logs'
@@ -55,6 +62,8 @@ try {
     Assert ($code -eq 1) 'health fallido sale con 1'
     Assert ((Get-Content (Join-Path $appDir 'version.txt')) -eq 'v2') 'restaura la versión anterior'
     Assert ((Get-Content (Join-Path $appDir 'appsettings.Production.json')) -eq '{"secret":1}') 'appsettings intacto tras rollback'
+    Assert (& $hasAce) 'permisos intactos tras rollback'
+    Assert (-not (Test-Path (Join-Path $appDir 'v3.txt'))) 'rollback no deja archivos de la version fallida'
 
     # Caso 3: la nueva version no logra iniciar el servicio (p. ej. migracion rota) -> rollback
     $code = Invoke-Deploy (New-TestZip 'v4') $appDir $true 'v4'

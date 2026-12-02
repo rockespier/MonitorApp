@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
+  <PropertyGroup>
+    <!-- Corre como Windows Service detrás de IIS (proxy): el web.config lo aporta deploy/web.config -->
+    <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\MonitorApp.Infrastructure\MonitorApp.Infrastructure.csproj" />
   </ItemGroup>

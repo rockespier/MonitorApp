@@ -2,7 +2,7 @@
 
 Pasos **únicos** para preparar el VPS. Después, cada push a `main` despliega solo (`.github/workflows/deploy.yml`).
 
-Rutas usadas: app en `C:\apps\MonitorApp`, paquetes en `C:\apps\MonitorApp-deploy`, Kestrel en `http://localhost:5080`.
+Rutas usadas: app en `D:\IISSites\monitor.rtres.net`, paquetes en `C:\apps\MonitorApp-deploy`, Kestrel en `http://localhost:5080`.
 Todos los comandos van en **PowerShell como Administrador**.
 
 ## 1. Base de datos (Postgres ya instalado)
@@ -36,26 +36,26 @@ dotnet --list-runtimes   # debe listar Microsoft.AspNetCore.App 10.x
 ## 4. Carpeta y configuración
 
 ```powershell
-New-Item -ItemType Directory -Force C:\apps\MonitorApp, C:\apps\MonitorApp-deploy
+New-Item -ItemType Directory -Force D:\IISSites\monitor.rtres.net, C:\apps\MonitorApp-deploy
 ```
-Crear `C:\apps\MonitorApp\appsettings.Production.json` a partir de `deploy/appsettings.Production.example.json`
+Crear `D:\IISSites\monitor.rtres.net\appsettings.Production.json` a partir de `deploy/appsettings.Production.example.json`
 (cadena de conexión, usuario admin inicial, token y chat de Telegram, zona horaria; `SA Pacific Standard Time` = Lima/Bogotá UTC-5).
 Este archivo **nunca** se sobrescribe en los despliegues.
 
 ## 5. Servicio de Windows
 
 ```powershell
-sc.exe create MonitorApp binPath= "C:\apps\MonitorApp\MonitorApp.Api.exe" start= delayed-auto obj= "NT SERVICE\MonitorApp"
+sc.exe create MonitorApp binPath= "D:\IISSites\monitor.rtres.net\MonitorApp.Api.exe" start= delayed-auto obj= "NT SERVICE\MonitorApp"
 sc.exe description MonitorApp "MonitorApp - monitoreo de sitios de clientes"
 sc.exe failure MonitorApp reset= 86400 actions= restart/5000/restart/5000/restart/5000
 # Entorno Production para el servicio
 New-ItemProperty -Path HKLM:\SYSTEM\CurrentControlSet\Services\MonitorApp -Name Environment -PropertyType MultiString -Value "ASPNETCORE_ENVIRONMENT=Production" -Force
 # Permisos de la cuenta virtual del servicio (lectura de la app, escritura de logs)
-icacls C:\apps\MonitorApp /grant "NT SERVICE\MonitorApp:(OI)(CI)M"
+icacls D:\IISSites\monitor.rtres.net /grant "NT SERVICE\MonitorApp:(OI)(CI)M"
 ```
-El servicio se inicia en el primer despliegue. Para probarlo antes a mano, descomprimir un paquete en `C:\apps\MonitorApp` y `Start-Service MonitorApp`; luego `Invoke-WebRequest http://localhost:5080/health`.
+El servicio se inicia en el primer despliegue. Para probarlo antes a mano, descomprimir un paquete en `D:\IISSites\monitor.rtres.net` y `Start-Service MonitorApp`; luego `Invoke-WebRequest http://localhost:5080/health`.
 
-Logs: `C:\apps\MonitorApp\logs\monitorapp-AAAAMMDD.log`.
+Logs: `D:\IISSites\monitor.rtres.net\logs\monitorapp-AAAAMMDD.log`.
 
 ## 6. IIS como proxy inverso (subdominio)
 
@@ -64,12 +64,9 @@ Logs: `C:\apps\MonitorApp\logs\monitorapp-AAAAMMDD.log`.
    ```powershell
    & "$env:windir\system32\inetsrv\appcmd.exe" set config -section:system.webServer/proxy /enabled:"True" /preserveHostHeader:"True" /commit:apphost
    ```
-3. Sitio `monitor.rtres.net` (carpeta `D:\IISSites\monitor.rtres.net`, pool `monitor.rtres.net`). La carpeta solo lleva el `web.config` del proxy: la app vive en `C:\apps\MonitorApp`.
+3. Sitio `monitor.rtres.net` (carpeta `D:\IISSites\monitor.rtres.net`, pool `monitor.rtres.net`). La app (Windows Service) vive en esa misma carpeta; el `web.config` del proxy viene en el paquete y lo instala cada despliegue.
    ```powershell
    Import-Module WebAdministration
-   # Respaldar un web.config previo si existe
-   if (Test-Path D:\IISSites\monitor.rtres.net\web.config) { Copy-Item D:\IISSites\monitor.rtres.net\web.config D:\IISSites\monitor.rtres.net\web.config.bak }
-   Copy-Item <repo>\deploy\web.config D:\IISSites\monitor.rtres.net\web.config
    # El pool no ejecuta .NET: solo hace de proxy
    Set-ItemProperty IIS:\AppPools\monitor.rtres.net -Name managedRuntimeVersion -Value ''
    # Solo si el sitio aún no existe:
@@ -125,7 +122,8 @@ Repo → *Settings → Environments → New environment* `production` → *Envir
 `deploy.ps1` ya restaura solo si `/health` falla. Para volver atrás a mano:
 ```powershell
 Stop-Service MonitorApp
-Remove-Item C:\apps\MonitorApp -Recurse -Force
-Rename-Item C:\apps\MonitorApp.bak MonitorApp
+# La carpeta del sitio no se borra: solo se reemplaza su contenido
+Get-ChildItem D:\IISSites\monitor.rtres.net -Force | Remove-Item -Recurse -Force
+Copy-Item D:\IISSites\monitor.rtres.net.bak\* D:\IISSites\monitor.rtres.net -Recurse -Force
 Start-Service MonitorApp
 ```
