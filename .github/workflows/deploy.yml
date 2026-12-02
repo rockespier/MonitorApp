@@ -1,0 +1,101 @@
+name: build-and-deploy
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: monitorapp_ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U monitorapp_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      MONITORAPP_TEST_DB: Host=localhost;Port=5432;Database=postgres;Username=monitorapp_ci;Password=ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/MonitorApp.Web/package-lock.json
+
+      - name: Angular – instalar, probar y compilar
+        working-directory: src/MonitorApp.Web
+        run: |
+          npm ci
+          npx ng test --watch=false
+          npx ng build
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: .NET – probar
+        run: dotnet test --configuration Release
+
+      - name: .NET – publicar (win-x64)
+        run: dotnet publish src/MonitorApp.Api -c Release -r win-x64 --self-contained false -o out
+
+      - name: Empaquetar
+        run: |
+          rm -f out/appsettings.Development.json
+          (cd out && zip -qr ../monitorapp.zip .)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: monitorapp
+          path: |
+            monitorapp.zip
+            deploy/deploy.ps1
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      DEPLOY_DIR: C:/apps/MonitorApp-deploy
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: monitorapp
+
+      - name: Configurar SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          cat >> ~/.ssh/config <<EOF
+          Host vps
+            HostName ${{ secrets.DEPLOY_HOST }}
+            User ${{ secrets.DEPLOY_USER }}
+            Port ${{ secrets.DEPLOY_PORT || '22' }}
+            IdentityFile ~/.ssh/id_ed25519
+          EOF
+
+      - name: Copiar paquete
+        run: |
+          ssh vps "powershell -NoProfile -Command New-Item -ItemType Directory -Force '$DEPLOY_DIR' | Out-Null"
+          scp monitorapp.zip deploy/deploy.ps1 "vps:$DEPLOY_DIR/"
+
+      - name: Desplegar
+        run: |
+          ssh vps "powershell -NoProfile -ExecutionPolicy Bypass -File $DEPLOY_DIR/deploy.ps1 -ZipPath $DEPLOY_DIR/monitorapp.zip"
