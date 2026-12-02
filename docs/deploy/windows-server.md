@@ -77,7 +77,11 @@ Logs: `C:\apps\MonitorApp\logs\monitorapp-AAAAMMDD.log`.
    # New-WebBinding -Name "monitor.rtres.net" -Protocol https -Port 443 -HostHeader "monitor.rtres.net" -SslFlags 1
    ```
 4. Asignar el certificado TLS del subdominio al binding 443 (IIS Manager → Sitio → Enlaces → https → certificado; o win-acme si aún no hay certificado).
-5. Permitir la variable `HTTP_X_FORWARDED_PROTO` (ya declarada en `web.config`; si IIS la rechaza, agregarla en *URL Rewrite → View Server Variables* a nivel servidor).
+5. Permitir la variable `HTTP_X_FORWARDED_PROTO` a nivel servidor (en `web.config` del sitio da 500.19):
+   ```powershell
+   & "$env:windir\system32\inetsrv\appcmd.exe" set config -section:system.webServer/rewrite/allowedServerVariables /+"[name='HTTP_X_FORWARDED_PROTO']" /commit:apphost
+   ```
+   El despliegue **no** copia este `web.config`: solo se instala una vez (o cuando cambie).
 6. **No** abrir el puerto 5080 en el firewall: solo IIS lo usa, desde localhost.
 
 ## 7. OpenSSH para GitHub Actions
