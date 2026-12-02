@@ -1,0 +1,71 @@
+@use '@angular/material' as mat;
+
+html {
+  color-scheme: light dark;
+  @include mat.theme((
+    color: mat.$azure-palette,
+    typography: (
+      plain-family: 'Segoe UI, system-ui, sans-serif',
+      brand-family: 'Segoe UI, system-ui, sans-serif',
+    ),
+    density: 0,
+  ));
+  --status-up: #1e9e5a;
+  --status-down: #d93025;
+  --status-paused: #8a8f98;
+  --status-pending: #c58b00;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--mat-sys-surface-container-lowest);
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-medium);
+}
+
+.status-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+
+  &.up { background: var(--status-up); }
+  &.down {
+    background: var(--status-down);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--status-down) 20%, transparent);
+  }
+  &.paused { background: var(--status-paused); }
+  &.pending { background: var(--status-pending); }
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+
+  h1 {
+    font: var(--mat-sys-headline-small);
+    margin: 0;
+    flex: 1;
+  }
+}
+
+.muted {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.error-text {
+  color: var(--status-down);
+}
+
+.full-width {
+  width: 100%;
+}

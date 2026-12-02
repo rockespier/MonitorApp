@@ -1,0 +1,70 @@
+<a routerLink="/" class="back muted">← Monitores</a>
+
+@if (error()) {
+  <p class="error-text" role="alert">{{ error() }}</p>
+}
+
+@if (monitor(); as m) {
+  <div class="page-header">
+    <span class="status-dot big" [class]="statusColor(m.status)"></span>
+    <h1>
+      {{ m.name }}
+      <span class="sub muted">{{ m.clientName }} · <a [href]="m.url" target="_blank" rel="noopener">{{ m.url }}</a></span>
+    </h1>
+    <span class="badge" [class]="statusColor(m.status)">{{ statusLabel[m.status] }}</span>
+  </div>
+
+  <section class="stats">
+    <div class="stat"><span class="label">Uptime 24 h</span><span class="value">{{ formatUptime(m.uptime24h) }}</span></div>
+    <div class="stat"><span class="label">Uptime 7 días</span><span class="value">{{ formatUptime(m.uptime7d) }}</span></div>
+    <div class="stat"><span class="label">Uptime 30 días</span><span class="value">{{ formatUptime(m.uptime30d) }}</span></div>
+    <div class="stat">
+      <span class="label">Último chequeo</span>
+      <span class="value small">{{ m.lastCheckedAt ? (m.lastCheckedAt | date: 'dd/MM HH:mm:ss') : '—' }}</span>
+      <span class="muted">cada {{ m.intervalMinutes }} min · timeout {{ m.timeoutSeconds }} s</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Tiempo de respuesta</h2>
+      <mat-button-toggle-group [value]="hours()" (change)="hours.set($event.value)" aria-label="Rango">
+        @for (r of ranges; track r.hours) {
+          <mat-button-toggle [value]="r.hours">{{ r.label }}</mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+    </div>
+    @if (points().length) {
+      <div class="chart">
+        <canvas baseChart type="line" [data]="chartData()" [options]="chartOptions"></canvas>
+      </div>
+    } @else {
+      <p class="muted">Sin chequeos en este rango.</p>
+    }
+  </section>
+
+  <section class="card">
+    <h2>Incidentes</h2>
+    @if (!incidents().length) {
+      <p class="muted">Sin caídas registradas.</p>
+    } @else {
+      <table>
+        <thead>
+          <tr><th>Inicio</th><th>Fin</th><th class="num">Duración</th><th>Causa</th></tr>
+        </thead>
+        <tbody>
+          @for (i of incidents(); track i.id) {
+            <tr [class.ongoing]="!i.endedAt">
+              <td>{{ i.startedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+              <td>{{ i.endedAt ? (i.endedAt | date: 'dd/MM/yyyy HH:mm') : 'En curso' }}</td>
+              <td class="num">{{ formatDuration(i.durationSeconds ?? ongoingSeconds(i)) }}</td>
+              <td>{{ i.cause }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </section>
+} @else if (!error()) {
+  <p class="muted">Cargando…</p>
+}

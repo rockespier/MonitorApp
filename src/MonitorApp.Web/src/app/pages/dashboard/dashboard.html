@@ -1,0 +1,62 @@
+<div class="page-header">
+  <h1>Monitores</h1>
+  <button mat-flat-button (click)="create()">Nuevo monitor</button>
+</div>
+
+<section class="counters" aria-label="Resumen">
+  <div class="counter down" [class.alert]="counts().down > 0">
+    <span class="value">{{ counts().down }}</span><span class="label">Caídos</span>
+  </div>
+  <div class="counter up"><span class="value">{{ counts().up }}</span><span class="label">Activos</span></div>
+  <div class="counter paused"><span class="value">{{ counts().paused }}</span><span class="label">Pausados</span></div>
+</section>
+
+@if (loadError()) {
+  <p class="error-text" role="alert">{{ loadError() }}</p>
+}
+
+@if (monitors() === null) {
+  <p class="muted">Cargando…</p>
+} @else if (!monitors()!.length) {
+  <div class="empty">
+    <p>Aún no hay monitores.</p>
+    <p class="muted">Crea un cliente en <a routerLink="/clients">Clientes</a> y luego agrega su sitio con “Nuevo monitor”.</p>
+  </div>
+} @else {
+  @for (g of groups(); track g.clientName) {
+    <section class="group">
+      <h2>{{ g.clientName }}</h2>
+      <div class="table" role="table">
+        <div class="row head" role="row">
+          <span role="columnheader">Sitio</span>
+          <span role="columnheader" class="num">Uptime 24 h</span>
+          <span role="columnheader" class="num">Respuesta</span>
+          <span role="columnheader">Último chequeo</span>
+          <span></span>
+        </div>
+        @for (m of g.monitors; track m.id) {
+          <div class="row" role="row" [class.is-down]="m.status === 'Down'" (click)="open(m)">
+            <span class="site" role="cell">
+              <span class="status-dot" [class]="statusColor(m.status)" [attr.aria-label]="statusLabel[m.status]"></span>
+              <span>
+                <strong>{{ m.name }}</strong>
+                <span class="url muted">{{ m.url }}</span>
+              </span>
+            </span>
+            <span class="num" role="cell">{{ formatUptime(m.uptime24h) }}</span>
+            <span class="num" role="cell">{{ m.lastResponseMs != null ? m.lastResponseMs + ' ms' : '—' }}</span>
+            <span class="muted" role="cell">{{ m.lastCheckedAt ? (m.lastCheckedAt | date: 'dd/MM HH:mm:ss') : statusLabel[m.status] }}</span>
+            <span role="cell" (click)="$event.stopPropagation()">
+              <button mat-button [matMenuTriggerFor]="menu" aria-label="Acciones">⋯</button>
+              <mat-menu #menu="matMenu">
+                <button mat-menu-item (click)="edit(m)">Editar</button>
+                <button mat-menu-item (click)="togglePause(m)">{{ m.status === 'Paused' ? 'Reanudar' : 'Pausar' }}</button>
+                <button mat-menu-item (click)="remove(m)">Eliminar</button>
+              </mat-menu>
+            </span>
+          </div>
+        }
+      </div>
+    </section>
+  }
+}
