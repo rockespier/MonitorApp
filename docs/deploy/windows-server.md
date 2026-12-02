@@ -64,13 +64,17 @@ Logs: `C:\apps\MonitorApp\logs\monitorapp-AAAAMMDD.log`.
    ```powershell
    & "$env:windir\system32\inetsrv\appcmd.exe" set config -section:system.webServer/proxy /enabled:"True" /preserveHostHeader:"True" /commit:apphost
    ```
-3. Crear el sitio del subdominio:
+3. Sitio `monitor.rtres.net` (carpeta `D:\IISSites\monitor.rtres.net`, pool `monitor.rtres.net`). La carpeta solo lleva el `web.config` del proxy: la app vive en `C:\apps\MonitorApp`.
    ```powershell
-   New-Item -ItemType Directory -Force C:\inetpub\monitorapp-proxy
-   Copy-Item <repo>\deploy\web.config C:\inetpub\monitorapp-proxy\web.config
    Import-Module WebAdministration
-   New-Website -Name "MonitorApp" -PhysicalPath C:\inetpub\monitorapp-proxy -HostHeader "monitor.tudominio.com" -Port 80
-   New-WebBinding -Name "MonitorApp" -Protocol https -Port 443 -HostHeader "monitor.tudominio.com" -SslFlags 1
+   # Respaldar un web.config previo si existe
+   if (Test-Path D:\IISSites\monitor.rtres.net\web.config) { Copy-Item D:\IISSites\monitor.rtres.net\web.config D:\IISSites\monitor.rtres.net\web.config.bak }
+   Copy-Item <repo>\deploy\web.config D:\IISSites\monitor.rtres.net\web.config
+   # El pool no ejecuta .NET: solo hace de proxy
+   Set-ItemProperty IIS:\AppPools\monitor.rtres.net -Name managedRuntimeVersion -Value ''
+   # Solo si el sitio aún no existe:
+   # New-Website -Name "monitor.rtres.net" -PhysicalPath D:\IISSites\monitor.rtres.net -ApplicationPool "monitor.rtres.net" -HostHeader "monitor.rtres.net" -Port 80
+   # New-WebBinding -Name "monitor.rtres.net" -Protocol https -Port 443 -HostHeader "monitor.rtres.net" -SslFlags 1
    ```
 4. Asignar el certificado TLS del subdominio al binding 443 (IIS Manager → Sitio → Enlaces → https → certificado; o win-acme si aún no hay certificado).
 5. Permitir la variable `HTTP_X_FORWARDED_PROTO` (ya declarada en `web.config`; si IIS la rechaza, agregarla en *URL Rewrite → View Server Variables* a nivel servidor).
@@ -112,7 +116,7 @@ Repo → *Settings → Environments → New environment* `production` → *Envir
 ## 9. Verificación
 
 1. Push a `main` → el job `deploy` debe terminar en verde.
-2. `https://monitor.tudominio.com/health` → `Healthy`.
+2. `https://monitor.rtres.net/health` → `Healthy`.
 3. Ingresar con el admin de `appsettings.Production.json`, crear un cliente y un monitor a una URL que falle (p. ej. `https://httpbin.org/status/500`) → en ~1 min debe llegar la alerta 🔴 a Telegram. Pausarlo o eliminarlo después.
 
 ## Rollback manual
